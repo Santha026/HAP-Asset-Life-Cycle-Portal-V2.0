@@ -1,0 +1,1 @@
+window.HAP_CONFIG = { url: 'https://sgdnnyfzthrgniepqomh.supabase.co', key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNnZG5ueWZ6dGhyZ25pZXBxb21oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ5MzgxNTcsImV4cCI6MjExMDUxNDE1N30.ydxtI1YvC1unVkWQveolTIAG9dlbREjTSe820HDM33o' }; // Supabase project URL and publishable/anon key only

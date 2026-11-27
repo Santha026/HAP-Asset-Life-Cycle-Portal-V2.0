@@ -1,0 +1,13 @@
+create function hap_commit(j uuid, mode text, expected integer) returns jsonb language plpgsql security definer set search_path=public as $$declare k text; n integer; added integer; changed integer; removed integer; begin
+if auth.uid() is null or hap_role()<>'admin' then raise exception 'Admin required'; end if;
+perform pg_advisory_xact_lock(82731); select kind into k from hap_import where id=j and owner=auth.uid() for update;
+if k is null or k not in ('hd','mapping','asset','stock') or mode not in ('full','incremental','validate') then raise exception 'Invalid import'; end if;
+select count(*) into n from hap_stage where job=j; if n<>expected or n<1 or n>200000 then raise exception 'Incomplete or oversized file'; end if;
+if exists(select 1 from hap_stage where job=j and (key='' or case when k in ('asset','stock') then coalesce(data->>'Asset Tag Number','')<>key or coalesce(data->>'Cooler Capacity','')='' or coalesce((data->>'Asset Value')::numeric,-1)<0 when k='hd' then coalesce(data->>'HD Code','')<>key or coalesce(data->>'HD Name','')='' or coalesce((data->>'Total Deposit')::numeric,-1)<0 or coalesce((data->>'Security Deposit')::numeric,-1)<0 else coalesce(data->>'HD Code','')<>key or coalesce(data->>'CFA Code','')='' end)) then raise exception 'Invalid master fields'; end if;
+if k in ('asset','mapping') and exists(select 1 from hap_stage s where job=j and not exists(select 1 from hap_master m where m.kind='hd' and m.key=s.data->>'HD Code')) then raise exception 'Unknown HD code'; end if;
+if k='stock' and exists(select 1 from hap_stage where job=j and (coalesce(data->>'CFA Code','')='' or (data->>'Stock Receipt Date')::date is null or coalesce(data->>'Stock Status','')='' or coalesce(data->>'Allocation Status','')='')) then raise exception 'Invalid stock fields'; end if;
+select count(*) into added from hap_stage s where job=j and not exists(select 1 from hap_master m where m.kind=k and m.key=s.key);
+select count(*) into changed from hap_stage s join hap_master m on m.kind=k and m.key=s.key where job=j and m.data<>s.data;
+select count(*) into removed from hap_master m where m.kind=k and not exists(select 1 from hap_stage s where job=j and s.key=m.key);
+if mode<>'validate' then if mode='full' then delete from hap_master m where m.kind=k and not exists(select 1 from hap_stage s where job=j and s.key=m.key); end if; insert into hap_master select k,key,data from hap_stage where job=j on conflict(kind,key) do update set data=excluded.data; delete from hap_import where id=j; end if;
+return jsonb_build_object('rows',n,'added',added,'changed',changed,'missing',removed,'unchanged',n-added-changed); end$$;
